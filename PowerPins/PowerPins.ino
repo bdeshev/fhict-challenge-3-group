@@ -1,44 +1,54 @@
-// ---------------------------------------------------------------
-// PowerPins wiring overview
-//
-// Moisture sensor:
-//   sensor VCC   -> Uno 5V
-//   sensor GND   -> Uno GND
-//   sensor OUT   -> Uno A2 (analog, calibrated via dryValue/wetValue)
-//
-// Pump:
-//   Uno A1 -> pump driver (transistor/MOSFET/relay) -> pump motor
-//   pumpActiveHigh below decides whether the driver is active-HIGH
-//
-// Serial link to the ESP32 Wi-Fi gateway (9600 baud, one line per event):
-//   Uno pin 10 (TX) -> level shifter HV side
-//                     -> level shifter LV side -> ESP32 GPIO16 (RX2)
-//   Shifter power:  HV = Uno 5V, LV = ESP32 3V3, GND shared by both boards
-//   Uno GND -> ESP32 GND (common ground is required)
-//   Uno pin 11 (RX) and ESP32 GPIO17 (TX2) are unused
-//
-// Debugging: Uno USB serial at 9600 baud stays free for the monitor.
-// ESP32 side lives in ESP32Gateway/ESP32Gateway.ino.
-// ---------------------------------------------------------------
+// PowerPins - Arduino Uno
+// Moisture sensor: OUT -> A2, VCC -> 5V, GND -> GND.
+// Pump: A1 -> pump driver -> motor.
+// ESP32: D10 -> level shifter -> GPIO16 (RX2); D11 unused.
+// Shifter HV = Uno 5V, LV = ESP32 3V3; share ground.
+// Nextion: D9 -> display RX; common ground. D8 and display TX unused.
+// USB Serial stays available for the monitor at 9600 baud.
+// Nextion page0: p0.pic=0, tm0.en=0, tm0.tim=120.
+// Timer Event advances frames 0..3 for sys0=1, reverses for sys0=0,
+// and stops at the final frame. Picture 4 is the background.
 #include <SoftwareSerial.h>
 
 const int sensorPin = A2;
 const int pumpPin = A1;
-
-// Link to ESP32 Wi-Fi gateway: TX = pin 10 -> ESP32 GPIO16 (RX2)
-// RX pin 11 unused. Uno's USB Serial stays free for debugging.
 SoftwareSerial link(11, 10);
+SoftwareSerial display(8, 9);
 
-const int dryValue = 360;  // raw in dry air
-const int wetValue = 290;  // raw in water
+const int dryValue = 360;
+const int wetValue = 290;
+const float dryThreshold = 30.0;
+const bool pumpActiveHigh = true;
+const unsigned long pumpBurstMs = 3000;
+const unsigned long soakMs = 20000;
+const unsigned long checkMs = 5000;
+const int maxBursts = 10;
 
-// Watering behavior:
-const float dryThreshold = 30.0;         // start watering below this %
-const bool pumpActiveHigh = true;       // set false if pump runs when it shouldn't
-const unsigned long pumpBurstMs = 3000; // pump runtime per burst
-const unsigned long soakMs = 20000;      // wait for water to soak in
-const unsigned long checkMs = 5000;      // measure interval when idle
-const int maxBursts = 10;               // safety: give up after this many in a row
+bool faceInitialized = false;
+bool lastDry = false;
+
+void sendDisplayCommand(const char *command) {
+  display.print(command);
+  for (int i = 0; i < 3; i++) {
+    display.write(0xFF);
+  }
+}
+
+void updateFace(float percent) {
+  bool isDry = percent < dryThreshold;
+  if (faceInitialized && isDry == lastDry) return;
+
+  if (!faceInitialized) {
+    sendDisplayCommand("tm0.en=0");
+    sendDisplayCommand("p0.pic=0");
+  }
+  if (isDry || faceInitialized) {
+    sendDisplayCommand(isDry ? "sys0=1" : "sys0=0");
+    sendDisplayCommand("tm0.en=1");
+  }
+  faceInitialized = true;
+  lastDry = isDry;
+}
 
 float readMoisture() {
   long sum = 0;
@@ -53,7 +63,6 @@ float readMoisture() {
   return percent;
 }
 
-// Send one compact line to the ESP32, e.g. "M,45.3"
 void report(const char *tag, float value) {
   link.print(tag);
   link.print(",");
@@ -71,11 +80,14 @@ void setup() {
   link.begin(9600);
   pinMode(pumpPin, OUTPUT);
   setPump(false);
+  display.begin(9600);
+  delay(1000);  // Allow the Nextion to start before the first reading.
 }
 
 void loop() {
   float percent = readMoisture();
   report("M", percent);
+  updateFace(percent);
   Serial.print("moisture: ");
   Serial.print(percent, 1);
   Serial.println("%");
@@ -101,6 +113,7 @@ void loop() {
 
     percent = readMoisture();
     report("M", percent);
+    updateFace(percent);
     Serial.print("moisture after soak: ");
     Serial.print(percent, 1);
     Serial.println("%");
