@@ -58,16 +58,46 @@ function complete(historyId, plantId) {
     );
     await transaction.run(
       `UPDATE watering_history
-       SET completedAt = CURRENT_TIMESTAMP, status = 'completed'
+       SET completedAt = CURRENT_TIMESTAMP,
+           duration = MAX(duration, CAST((julianday(CURRENT_TIMESTAMP) - julianday(startedAt)) * 86400 AS INTEGER)),
+           status = 'completed'
        WHERE id = ? AND status = 'watering'`,
       [historyId]
     );
   });
 }
 
+async function findActiveByPlantId(plantId) {
+  return database.get(
+    `SELECT id, plantId, startedAt, duration, automatic, completedAt, status
+     FROM watering_history
+     WHERE plantId = ? AND status = 'watering'
+     ORDER BY id DESC LIMIT 1`,
+    [plantId]
+  );
+}
+
+async function startReported(plantId, { automatic = false, duration = 0 } = {}) {
+  const active = await findActiveByPlantId(plantId);
+  if (active) return active;
+
+  const result = await database.run(
+    'INSERT INTO watering_history (plantId, duration, automatic) VALUES (?, ?, ?)',
+    [plantId, duration, automatic ? 1 : 0]
+  );
+  return {
+    id: result.lastID,
+    plantId,
+    automatic: Boolean(automatic),
+    duration,
+    completedAt: null,
+    status: 'watering'
+  };
+}
+
 async function findByPlantId(plantId) {
   const rows = await database.all(
-    `SELECT id, plantId, startedAt, duration, automatic
+    `SELECT id, plantId, startedAt, duration, automatic, completedAt, status
      FROM watering_history
      WHERE plantId = ?
      ORDER BY startedAt DESC, id DESC`,
@@ -83,6 +113,8 @@ async function findByPlantId(plantId) {
 module.exports = {
   initialize,
   startForPlant,
+  startReported,
   complete,
+  findActiveByPlantId,
   findByPlantId
 };

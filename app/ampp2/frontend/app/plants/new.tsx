@@ -11,17 +11,17 @@ export default function NewPlant() {
   const [name, setName] = useState('');
   const [species, setSpecies] = useState('');
   const [threshold, setThreshold] = useState('30');
-  const [moisture, setMoisture] = useState('');
+  const [deviceId, setDeviceId] = useState('powerpins-01');
   const [autoMode, setAutoMode] = useState('false');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const submit = async () => {
     setError('');
-    if (!name || !species || !threshold) { setError('Name, species, threshold required'); return; }
+    if (!name.trim() || !species.trim() || !threshold || !deviceId.trim()) { setError('Name, species, device ID, and threshold are required'); return; }
     setLoading(true);
     try {
-      await plantsApi.create({ name, species, threshold: Number(threshold), moisture: moisture ? Number(moisture) : undefined, autoMode: autoMode === 'true' });
+      await plantsApi.create({ name, species, deviceId: deviceId.trim(), threshold: Number(threshold), autoMode: autoMode === 'true' });
       router.back();
     } catch (e: any) { setError(e.message); }
     finally { setLoading(false); }
@@ -34,8 +34,8 @@ export default function NewPlant() {
         <ErrorBanner message={error} />
         <TextField label="Name" value={name} onChangeText={setName} />
         <TextField label="Species" value={species} onChangeText={setSpecies} />
+        <TextField label="Device ID" value={deviceId} onChangeText={setDeviceId} autoCapitalize="none" />
         <TextField label="Threshold" value={threshold} onChangeText={setThreshold} keyboardType="numeric" />
-        <TextField label="Moisture (optional)" value={moisture} onChangeText={setMoisture} keyboardType="numeric" />
         <Select label="Auto mode" value={autoMode} options={['true','false']} onChange={setAutoMode} />
         <Button title="Save" onPress={submit} loading={loading} />
         <View style={{ marginTop: spacing.md }}><Button title="Cancel" variant="secondary" onPress={() => router.back()} /></View>

@@ -27,6 +27,7 @@ export type Plant = {
   userId: number;
   name: string;
   species: string;
+  deviceId: string | null;
   moisture: number | null;
   threshold: number;
   autoMode: boolean;

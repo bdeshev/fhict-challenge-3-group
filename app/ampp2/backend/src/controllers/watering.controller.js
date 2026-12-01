@@ -5,7 +5,7 @@ async function water(req, res, next) {
   try {
     const result = await wateringService.startManualWatering(req.params.id, req.auth.userId);
     sendSuccess(res, {
-      message: 'Simulated watering started',
+      message: 'Watering command queued',
       ...result
     }, 202);
   } catch (error) {

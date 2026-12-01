@@ -5,6 +5,7 @@ const HttpError = require('../utils/http-error');
 const WRITABLE_FIELDS = new Set([
   'name',
   'species',
+  'deviceId',
   'threshold',
   'autoMode'
 ]);
@@ -41,9 +42,16 @@ function validateFields(input, { requireCoreFields = false } = {}) {
     }
   }
 
+  if (changes.deviceId !== undefined) {
+    if (typeof changes.deviceId !== 'string' || changes.deviceId.trim().length === 0 || changes.deviceId.trim().length > 128) {
+      throw new HttpError(400, 'deviceId must be a non-empty string of at most 128 characters');
+    }
+    changes.deviceId = changes.deviceId.trim();
+  }
+
   if (changes.threshold !== undefined) {
-    if (typeof changes.threshold !== 'number' || !Number.isFinite(changes.threshold)) {
-      throw new HttpError(400, 'threshold must be a finite number');
+    if (typeof changes.threshold !== 'number' || !Number.isFinite(changes.threshold) || changes.threshold < 0 || changes.threshold > 100) {
+      throw new HttpError(400, 'threshold must be a number between 0 and 100');
     }
   }
 
@@ -112,18 +120,32 @@ function isAutomaticWateringNeeded(plant, moisture = plant.moisture) {
 
 async function createForUser(input, userId) {
   const plant = validateFields(input, { requireCoreFields: true });
-  const id = await plantModel.create({
-    ...plant,
-    userId: Number(userId)
-  });
-  return getForUser(id, userId);
+  try {
+    const id = await plantModel.create({
+      ...plant,
+      userId: Number(userId)
+    });
+    return await getForUser(id, userId);
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT') {
+      throw new HttpError(409, 'That device ID is already assigned to a plant');
+    }
+    throw error;
+  }
 }
 
 async function updateForUser(rawId, input, userId) {
   const id = parsePlantId(rawId);
   await getForUser(id, userId);
   const changes = validateFields(input);
-  await plantModel.updateForUser(id, Number(userId), changes);
+  try {
+    await plantModel.updateForUser(id, Number(userId), changes);
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT') {
+      throw new HttpError(409, 'That device ID is already assigned to a plant');
+    }
+    throw error;
+  }
   return getForUser(id, userId);
 }
 

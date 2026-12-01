@@ -1,5 +1,6 @@
 const express = require('express');
 const sensorController = require('../controllers/sensor.controller');
+const authenticateDevice = require('../middleware/device-auth.middleware');
 
 const router = express.Router();
 
@@ -60,6 +61,6 @@ const router = express.Router();
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.post('/reading', sensorController.createReading);
+router.post('/reading', authenticateDevice, sensorController.createReading);
 
 module.exports = router;

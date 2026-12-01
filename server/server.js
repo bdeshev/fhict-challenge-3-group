@@ -109,6 +109,20 @@ const server = http.createServer((req, res) => {
     });
   }
 
+  if (url.pathname === "/api/moisture" && req.method === "GET") {
+    if (!authed(req)) return send(res, 401, "bad key");
+    const at = state.moistureAt ? Date.parse(state.moistureAt) : null;
+    const ageSeconds = at ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null;
+    return send(res, 200, JSON.stringify({
+      moisture: typeof state.moisture === "number" ? state.moisture : null,
+      moistureAt: state.moistureAt || null,
+      ageSeconds,
+      stale: ageSeconds === null || ageSeconds > 30,
+    }), {
+      "Content-Type": "application/json",
+    });
+  }
+
   if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
     const file = path.join(APP_DIR, "index.html");
     return fs.readFile(file, (err, data) => {

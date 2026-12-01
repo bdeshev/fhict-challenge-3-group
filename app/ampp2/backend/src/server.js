@@ -11,11 +11,16 @@ const notificationModel = require('./models/notification.model');
 const pushTokenModel = require('./models/push-token.model');
 const sensorReadingModel = require('./models/sensor-reading.model');
 const wateringStatusModel = require('./models/watering-status.model');
+const deviceCommandModel = require('./models/device-command.model');
 const port = Number(process.env.PORT) || 3000;
 
 let server;
 
 async function start() {
+  for (const name of ['JWT_SECRET', 'DEVICE_API_KEY']) {
+    if (!process.env[name]) throw new Error(`${name} must be set in the environment`);
+  }
+
   await connectDatabase();
   await userModel.initialize();
   await settingsModel.initialize();
@@ -26,6 +31,7 @@ async function start() {
   await pushTokenModel.initialize();
   await sensorReadingModel.initialize();
   await wateringStatusModel.initialize();
+  await deviceCommandModel.initialize();
   server = app.listen(port, () => {
     console.log(`Smart Plant Watering API listening on port ${port}`);
   });

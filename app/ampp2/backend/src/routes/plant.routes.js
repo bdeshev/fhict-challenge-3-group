@@ -23,7 +23,7 @@ router.use(authenticate);
  *         schema: { type: integer, example: 1 }
  *     responses:
  *       202:
- *         description: Simulated watering started
+ *         description: Watering command queued
  *         content:
  *           application/json:
  *             schema:
@@ -35,17 +35,17 @@ router.use(authenticate);
  *                   example: true
  *                 data:
  *                   type: object
- *                   required: [message, plant, historyId, simulatedDurationMs]
+ *                   required: [message, plant, commandId, durationMs]
  *                   properties:
  *                     message:
  *                       type: string
- *                       example: Simulated watering started
+ *                       example: Watering command queued
  *                     plant:
  *                       $ref: '#/components/schemas/Plant'
- *                     historyId:
+ *                     commandId:
  *                       type: integer
  *                       example: 1
- *                     simulatedDurationMs:
+ *                     durationMs:
  *                       type: integer
  *                       example: 3000
  *       400:
@@ -378,12 +378,12 @@ router.get('/:id', plantController.get);
  *               species:
  *                 type: string
  *                 example: Ocimum basilicum
+ *               deviceId:
+ *                 type: string
+ *                 example: powerpins-01
  *               threshold:
  *                 type: number
  *                 example: 30
- *               moisture:
- *                 type: number
- *                 example: 45
  *               autoMode:
  *                 type: boolean
  *                 example: false
@@ -448,13 +448,16 @@ router.post('/', plantController.create);
  *               species:
  *                 type: string
  *                 example: Ocimum basilicum
+ *               deviceId:
+ *                 type: string
+ *                 example: powerpins-01
  *               threshold:
  *                 type: number
  *                 example: 30
  *               autoMode:
  *                 type: boolean
  *                 example: true
- *             description: At least one of name, species, threshold, autoMode is required
+ *             description: At least one of name, species, deviceId, threshold, autoMode is required
  *     responses:
  *       200:
  *         description: Plant updated

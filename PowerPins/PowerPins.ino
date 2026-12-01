@@ -1,7 +1,8 @@
 // PowerPins - Arduino Uno
 // Moisture sensor: OUT -> A2, VCC -> 5V, GND -> GND.
 // Pump: A1 -> pump driver -> motor.
-// ESP32: D10 -> level shifter -> GPIO16 (RX2); D11 unused.
+// ESP32: D10 -> level shifter -> GPIO16 (RX2); D11 <- level shifter <- GPIO17 (TX2).
+// D11 receives manual watering commands: C,<id>,<duration ms>.
 // Shifter HV = Uno 5V, LV = ESP32 3V3; share ground.
 // Nextion: D9 -> display RX; common ground. D8 and display TX unused.
 // USB Serial stays available for the monitor at 9600 baud.
@@ -26,6 +27,8 @@ const int maxBursts = 10;
 
 bool faceInitialized = false;
 bool lastDry = false;
+bool pumpRunning = false;
+unsigned long lastManualCommandId = 0;
 
 void sendDisplayCommand(const char *command) {
   display.print(command);
@@ -42,10 +45,8 @@ void updateFace(float percent) {
     sendDisplayCommand("tm0.en=0");
     sendDisplayCommand("p0.pic=0");
   }
-  if (isDry || faceInitialized) {
-    sendDisplayCommand(isDry ? "sys0=1" : "sys0=0");
-    sendDisplayCommand("tm0.en=1");
-  }
+  sendDisplayCommand(isDry ? "sys0=1" : "sys0=0");
+  sendDisplayCommand("tm0.en=1");
   faceInitialized = true;
   lastDry = isDry;
 }
@@ -70,9 +71,56 @@ void report(const char *tag, float value) {
 }
 
 void setPump(bool on) {
+  pumpRunning = on;
   if (pumpActiveHigh) digitalWrite(pumpPin, on ? HIGH : LOW);
   else digitalWrite(pumpPin, on ? LOW : HIGH);
   report("P", on ? 1 : 0);
+}
+
+// Accept cloud commands while a normal delay is running. Duplicate commands
+// are acknowledged again without running the pump twice.
+void processLink() {
+  static char incoming[32];
+  static unsigned int length = 0;
+  if (!link.isListening()) link.listen();
+
+  while (link.available()) {
+    char c = link.read();
+    if (c == '\r') continue;
+    if (c != '\n') {+
+      if (length < sizeof(incoming) - 1) incoming[length++] = c;
+      else length = 0;
+      continue;
+    }
+
+    incoming[length] = '\0';
+    length = 0;
+    if (incoming[0] != 'C' || incoming[1] != ',') continue;
+
+    char *idEnd;
+    unsigned long id = strtoul(incoming + 2, &idEnd, 10);
+    if (id == 0 || *idEnd != ',') continue;
+    unsigned long duration = strtoul(idEnd + 1, NULL, 10);
+    if (duration < 500 || duration > 10000) continue;
+
+    if (id == lastManualCommandId) {
+      report("C", (float)id);  // Previous acknowledgement may have been lost.
+    } else if (!pumpRunning) {
+      lastManualCommandId = id;
+      report("C", (float)id);
+      setPump(true);
+      waitMs(duration);
+      setPump(false);
+    }
+  }
+}
+
+void waitMs(unsigned long duration) {
+  unsigned long started = millis();
+  while (millis() - started < duration) {
+    processLink();
+    delay(20);
+  }
 }
 
 void setup() {
@@ -93,7 +141,7 @@ void loop() {
   Serial.println("%");
 
   if (percent >= dryThreshold) {
-    delay(checkMs);
+    waitMs(checkMs);
     return;
   }
 
@@ -102,14 +150,14 @@ void loop() {
   int bursts = 0;
   while (percent < dryThreshold && bursts < maxBursts) {
     setPump(true);
-    delay(pumpBurstMs);
+    waitMs(pumpBurstMs);
     setPump(false);
     bursts++;
 
     Serial.print("pump burst ");
     Serial.print(bursts);
     Serial.println(" done, soaking...");
-    delay(soakMs);
+    waitMs(soakMs);
 
     percent = readMoisture();
     report("M", percent);
@@ -119,9 +167,9 @@ void loop() {
     Serial.println("%");
   }
 
-  if (bursts >= maxBursts) {
+  if (bursts >= maxBursts && percent < dryThreshold) {
     Serial.println("WARNING: still dry after max bursts - check pump/water, waiting 10 min");
     report("W", 1);
-    delay(600000UL);
+    waitMs(600000UL);
   }
 }

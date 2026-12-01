@@ -2,6 +2,7 @@ const database = require('../services/database.service');
 const UPDATEABLE_FIELDS = new Set([
   'name',
   'species',
+  'deviceId',
   'moisture',
   'threshold',
   'autoMode',
@@ -16,6 +17,7 @@ async function initialize() {
       userId INTEGER NOT NULL,
       name TEXT NOT NULL,
       species TEXT NOT NULL,
+      deviceId TEXT,
       moisture REAL,
       threshold REAL NOT NULL,
       autoMode INTEGER NOT NULL DEFAULT 0 CHECK (autoMode IN (0, 1)),
@@ -29,6 +31,15 @@ async function initialize() {
   await database.execute(`
     CREATE INDEX IF NOT EXISTS idx_plants_userId ON plants(userId);
   `);
+
+  const columns = await database.all('PRAGMA table_info(plants)');
+  if (!columns.some((column) => column.name === 'deviceId')) {
+    await database.execute('ALTER TABLE plants ADD COLUMN deviceId TEXT');
+  }
+  await database.execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_plants_deviceId
+    ON plants(deviceId) WHERE deviceId IS NOT NULL;
+  `);
 }
 
 function toPlant(row) {
@@ -41,15 +52,16 @@ function toPlant(row) {
   };
 }
 
-async function create({ userId, name, species, moisture = null, threshold, autoMode = false, isWatering = false, lastWateredAt = null }) {
+async function create({ userId, name, species, deviceId = null, moisture = null, threshold, autoMode = false, isWatering = false, lastWateredAt = null }) {
   const result = await database.run(
     `INSERT INTO plants
-      (userId, name, species, moisture, threshold, autoMode, isWatering, lastWateredAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      (userId, name, species, deviceId, moisture, threshold, autoMode, isWatering, lastWateredAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       userId,
       name,
       species,
+      deviceId,
       moisture,
       threshold,
       autoMode ? 1 : 0,
@@ -74,10 +86,19 @@ async function findById(id) {
   return toPlant(row);
 }
 
-function updateSensorState(id, { moisture, isWatering }) {
+async function findByDeviceId(deviceId) {
+  const row = await database.get('SELECT * FROM plants WHERE deviceId = ?', [deviceId]);
+  return toPlant(row);
+}
+
+function updateMoisture(id, moisture) {
+  return database.run('UPDATE plants SET moisture = ? WHERE id = ?', [moisture, id]);
+}
+
+function updateWateringState(id, isWatering) {
   return database.run(
-    'UPDATE plants SET moisture = ?, isWatering = ? WHERE id = ?',
-    [moisture, isWatering ? 1 : 0, id]
+    'UPDATE plants SET isWatering = ? WHERE id = ?',
+    [isWatering ? 1 : 0, id]
   );
 }
 
@@ -133,7 +154,9 @@ module.exports = {
   create,
   findById,
   findByIdForUser,
-  updateSensorState,
+  findByDeviceId,
+  updateMoisture,
+  updateWateringState,
   findAllByUserId,
   searchByUserId,
   updateForUser,

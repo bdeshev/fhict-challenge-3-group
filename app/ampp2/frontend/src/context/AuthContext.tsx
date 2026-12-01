@@ -24,7 +24,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const t = await getToken();
         if (t) {
           const u = await authApi.me();
-          setUser(u);
+          setUser(u.user);
         }
       } catch {
         await clearToken();
