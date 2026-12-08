@@ -1,14 +1,19 @@
 const plantModel = require('../models/plant.model');
 const plantInformationService = require('./plant-information.service');
 const HttpError = require('../utils/http-error');
+const { RANGES } = require('./configuration.service');
 
 const WRITABLE_FIELDS = new Set([
   'name',
   'species',
   'deviceId',
   'threshold',
-  'autoMode'
+  'autoMode',
+  'burstMs',
+  'soakMs',
+  'maxBursts'
 ]);
+const CONFIGURATION_FIELDS = new Set(['threshold', 'autoMode', 'burstMs', 'soakMs', 'maxBursts']);
 const BOOLEAN_FIELDS = new Set(['autoMode']);
 
 function parsePlantId(rawId) {
@@ -58,6 +63,13 @@ function validateFields(input, { requireCoreFields = false } = {}) {
   for (const field of BOOLEAN_FIELDS) {
     if (changes[field] !== undefined && typeof changes[field] !== 'boolean') {
       throw new HttpError(400, `${field} must be a boolean`);
+    }
+  }
+
+  for (const [field, range] of Object.entries(RANGES)) {
+    if (changes[field] === undefined) continue;
+    if (!Number.isInteger(changes[field]) || changes[field] < range.min || changes[field] > range.max) {
+      throw new HttpError(400, `${field} must be an integer between ${range.min} and ${range.max}`);
     }
   }
 
@@ -120,31 +132,49 @@ function isAutomaticWateringNeeded(plant, moisture = plant.moisture) {
 
 async function createForUser(input, userId) {
   const plant = validateFields(input, { requireCoreFields: true });
-  try {
-    const id = await plantModel.create({
-      ...plant,
-      userId: Number(userId)
-    });
-    return await getForUser(id, userId);
-  } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT') {
-      throw new HttpError(409, 'That device ID is already assigned to a plant');
+  let desiredRevision = 1;
+  if (plant.deviceId) {
+    const shared = await plantModel.findByDeviceId(plant.deviceId);
+    if (shared) {
+      for (const field of CONFIGURATION_FIELDS) plant[field] = shared[field];
+      desiredRevision = shared.desiredRevision;
     }
-    throw error;
   }
+  const id = await plantModel.create({
+    ...plant,
+    userId: Number(userId),
+    desiredRevision
+  });
+  return getForUser(id, userId);
 }
 
 async function updateForUser(rawId, input, userId) {
   const id = parsePlantId(rawId);
-  await getForUser(id, userId);
+  const current = await getForUser(id, userId);
   const changes = validateFields(input);
-  try {
-    await plantModel.updateForUser(id, Number(userId), changes);
-  } catch (error) {
-    if (error.code === 'SQLITE_CONSTRAINT') {
-      throw new HttpError(409, 'That device ID is already assigned to a plant');
+  const configChanges = {};
+  for (const field of CONFIGURATION_FIELDS) {
+    if (changes[field] !== undefined && current[field] !== changes[field]) {
+      configChanges[field] = changes[field];
     }
-    throw error;
+  }
+  const nonConfigChanges = { ...changes };
+  for (const field of CONFIGURATION_FIELDS) delete nonConfigChanges[field];
+
+  const deviceChanged = changes.deviceId !== undefined && current.deviceId !== changes.deviceId;
+  const targetDeviceId = changes.deviceId !== undefined ? changes.deviceId : current.deviceId;
+
+  if (Object.keys(configChanges).length > 0) {
+    if (Object.keys(nonConfigChanges).length > 0) {
+      await plantModel.updateForUser(id, Number(userId), nonConfigChanges);
+    }
+    if (targetDeviceId) {
+      await plantModel.updateConfigurationByDeviceId(targetDeviceId, configChanges);
+    } else {
+      await plantModel.updateForUser(id, Number(userId), configChanges, { incrementRevision: true });
+    }
+  } else {
+    await plantModel.updateForUser(id, Number(userId), changes, { incrementRevision: deviceChanged });
   }
   return getForUser(id, userId);
 }

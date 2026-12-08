@@ -1,10 +1,10 @@
 import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { pushApi } from './api';
 
 const CHANNEL_ID = 'alerts';
+let lastHandledResponseId: string | null = null;
 
 async function ensureAndroidChannel() {
   if (Platform.OS !== 'android') return;
@@ -15,6 +15,12 @@ async function ensureAndroidChannel() {
   });
 }
 
+async function getExpoToken() {
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId;
+  const response = await Notifications.getExpoPushTokenAsync({ projectId });
+  return response.data;
+}
+
 export async function registerPush() {
   try {
     console.log('PUSH: proceeding on', Platform.OS);
@@ -22,17 +28,25 @@ export async function registerPush() {
     const { status } = await Notifications.requestPermissionsAsync();
     console.log('PUSH: permission status', status);
     if (status !== 'granted') return;
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId;
-    console.log('PUSH: requesting token, projectId=', projectId);
-    const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-    console.log('EXPO PUSH TOKEN:', token);
-    const platform = Platform.OS;
-    await pushApi.register({ deviceToken: token, platform });
-  } catch (e) { console.log('PUSH ERROR:', e); }
+    const deviceToken = await getExpoToken();
+    await pushApi.register({ deviceToken, platform: Platform.OS });
+  } catch (error) {
+    console.log('PUSH ERROR:', error);
+  }
 }
 
-export function setupNotificationHandlers(navigate: (tab: string) => void) {
-  ensureAndroidChannel().catch((e) => console.log('PUSH CHANNEL ERROR:', e));
+export async function unregisterPush() {
+  try {
+    const deviceToken = await getExpoToken();
+    await pushApi.remove({ deviceToken, platform: Platform.OS });
+  } catch (error) {
+    console.log('PUSH UNREGISTER ERROR:', error);
+  }
+}
+
+export function setupNotificationHandlers(navigate: (route: string) => void) {
+  let active = true;
+  ensureAndroidChannel().catch((error) => console.log('PUSH CHANNEL ERROR:', error));
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,
@@ -41,6 +55,22 @@ export function setupNotificationHandlers(navigate: (tab: string) => void) {
       shouldSetBadge: false,
     }),
   });
-  const sub = Notifications.addNotificationResponseReceivedListener(() => { navigate('notifications'); });
-  return () => sub.remove();
+
+  const handleResponse = (response: Notifications.NotificationResponse | null) => {
+    if (!active || !response) return;
+    const id = response.notification.request.identifier;
+    if (id === lastHandledResponseId) return;
+    lastHandledResponseId = id;
+    navigate('notifications');
+  };
+
+  const sub = Notifications.addNotificationResponseReceivedListener(handleResponse);
+  void Notifications.getLastNotificationResponseAsync()
+    .then(handleResponse)
+    .catch((error) => console.log('PUSH INITIAL RESPONSE ERROR:', error));
+
+  return () => {
+    active = false;
+    sub.remove();
+  };
 }

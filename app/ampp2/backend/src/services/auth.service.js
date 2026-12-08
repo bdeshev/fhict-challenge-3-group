@@ -90,8 +90,32 @@ async function login({ identifier, username, email, password }) {
   };
 }
 
+async function changePassword(userId, input) {
+  const { currentPassword, newPassword } = input;
+  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
+    throw new HttpError(400, 'currentPassword and newPassword are required');
+  }
+  if (newPassword.length < 8) {
+    throw new HttpError(400, 'newPassword must be at least 8 characters long');
+  }
+  if (newPassword === currentPassword) {
+    throw new HttpError(400, 'newPassword must be different from currentPassword');
+  }
+
+  const user = await userModel.findWithPasswordById(Number(userId));
+  if (!user) throw new HttpError(401, 'User no longer exists');
+  if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+    throw new HttpError(403, 'Current password is incorrect');
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  await userModel.updatePassword(user.id, passwordHash);
+  return toPublicUser(await userModel.findById(user.id));
+}
+
 module.exports = {
   register,
   login,
+  changePassword,
   createToken
 };

@@ -39,11 +39,22 @@ function findById(id) {
   );
 }
 
+function findWithPasswordById(id) {
+  return database.get(
+    'SELECT id, username, email, passwordHash, createdAt FROM users WHERE id = ?',
+    [id]
+  );
+}
+
 function findProfileById(id) {
   return database.get(
     'SELECT username, email, profilePicture, createdAt FROM users WHERE id = ?',
     [id]
   );
+}
+
+function updatePassword(id, passwordHash) {
+  return database.run('UPDATE users SET passwordHash = ? WHERE id = ?', [passwordHash, id]);
 }
 
 function updateProfile(id, { username, email, profilePicture }) {
@@ -58,6 +69,8 @@ module.exports = {
   create,
   findByUsernameOrEmail,
   findById,
+  findWithPasswordById,
   findProfileById,
+  updatePassword,
   updateProfile
 };

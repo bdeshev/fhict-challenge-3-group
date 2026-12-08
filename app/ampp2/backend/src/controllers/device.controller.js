@@ -19,6 +19,15 @@ async function legacyReport(req, res, next) {
   }
 }
 
+async function getPoll(req, res, next) {
+  try {
+    const result = await deviceService.getPoll(req.query.deviceId);
+    sendSuccess(res, result);
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function getCommand(req, res, next) {
   try {
     const command = await deviceService.getPendingCommand(req.query.deviceId);
@@ -31,5 +40,6 @@ async function getCommand(req, res, next) {
 module.exports = {
   report,
   legacyReport,
-  getCommand
+  getCommand,
+  getPoll
 };

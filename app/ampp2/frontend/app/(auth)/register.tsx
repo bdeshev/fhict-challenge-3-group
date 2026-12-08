@@ -1,44 +1,133 @@
 import React, { useState } from 'react';
-import { View, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../src/context/AuthContext';
-import { useTheme } from '../../src/theme';
-import { Button, TextField, ErrorBanner, ScreenHeader } from '../../src/components';
+import {
+  TerminalButton,
+  TerminalInput,
+  TerminalScreen,
+  TerminalText,
+  useTerminalScreen,
+} from '../../src/components/terminal';
 
-export default function Register() {
-  const { register } = useAuth();
+function messageFrom(error: unknown) {
+  return error instanceof Error ? error.message : 'registration failed';
+}
+
+function RegisterCredentialsContent({ username }: { username: string }) {
   const router = useRouter();
-  const { colors, spacing } = useTheme();
-  const [username, setUsername] = useState('');
+  const { register } = useAuth();
+  const { skipVersion } = useTerminalScreen();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [promptComplete, setPromptComplete] = useState(false);
+  const [emailComplete, setEmailComplete] = useState(false);
+  const [passwordComplete, setPasswordComplete] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const submit = async () => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError('! a valid email address is required');
+      return;
+    }
+    if (password.length < 8) {
+      setError('! password must be at least 8 characters long');
+      return;
+    }
+
     setError('');
-    if (username.length < 3) { setError('Username min 3 chars'); return; }
-    if (!email.includes('@')) { setError('Invalid email'); return; }
-    if (password.length < 8) { setError('Password min 8 chars'); return; }
     setLoading(true);
-    try { await register(username, email, password); router.replace('/(tabs)/plants' as any); }
-    catch (e: any) { setError(e.message); }
-    finally { setLoading(false); }
+    try {
+      await register(username, normalizedEmail, password);
+    } catch (caught) {
+      setError(`! ${messageFrom(caught)}`);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingTop: 80 }}>
-        <ScreenHeader title="Create account" />
-        <ErrorBanner message={error} />
-        <TextField label="Username" value={username} onChangeText={setUsername} />
-        <TextField label="Email" value={email} onChangeText={setEmail} />
-        <TextField label="Password" value={password} onChangeText={setPassword} secureTextEntry />
-        <Button title="Register" onPress={submit} loading={loading} />
-        <View style={{ marginTop: spacing.md }}>
-          <Button title="Back to login" variant="secondary" onPress={() => router.back()} />
-        </View>
-      </ScrollView>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={styles.container}
+    >
+      <TerminalButton label="back" align="left" onPress={() => router.back()} />
+      <TerminalText
+        text="system >> input required: credentials"
+        onComplete={() => setPromptComplete(true)}
+      />
+      {promptComplete ? (
+        <TerminalInput
+          prefix=">> user.email = "
+          value={email}
+          onChangeText={(value) => {
+            setEmail(value.toLowerCase());
+            setError('');
+          }}
+          onPrefixComplete={() => setEmailComplete(true)}
+          typewriterPrefix={skipVersion === 0}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          returnKeyType="next"
+          accessibilityLabel="email"
+        />
+      ) : null}
+      {emailComplete ? (
+        <TerminalInput
+          prefix=">> user.password = "
+          value={password}
+          onChangeText={(value) => {
+            setPassword(value);
+            setError('');
+          }}
+          onPrefixComplete={() => setPasswordComplete(true)}
+          typewriterPrefix={skipVersion === 0}
+          secureTextEntry
+          autoComplete="new-password"
+          returnKeyType="done"
+          onSubmitEditing={submit}
+          accessibilityLabel="password"
+        />
+      ) : null}
+      {error ? (
+        <TerminalText text={error} color="red" />
+      ) : null}
+      <View style={styles.spacer} />
+      {passwordComplete ? (
+        <TerminalButton
+          label="continue"
+          align="right"
+          loading={loading}
+          onPress={submit}
+        />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
+
+export default function RegisterCredentials() {
+  const params = useLocalSearchParams<{ username?: string }>();
+  const username = typeof params.username === 'string' ? params.username.trim().toLowerCase() : '';
+
+  if (username.length < 3 || username.length > 50) {
+    return <Redirect href={'/(auth)/register-name' as any} />;
+  }
+
+  return (
+    <TerminalScreen>
+      <RegisterCredentialsContent username={username} />
+    </TerminalScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  spacer: {
+    flex: 1,
+  },
+});

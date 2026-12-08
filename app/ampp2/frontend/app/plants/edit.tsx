@@ -48,6 +48,7 @@ export default function EditPlant() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView contentContainerStyle={{ padding: spacing.lg }}>
+        <Button title="Back" variant="secondary" onPress={() => router.back()} />
         <ScreenHeader title="Edit plant" />
         <ErrorBanner message={error} />
         <TextField label="Name" value={name} onChangeText={setName} />

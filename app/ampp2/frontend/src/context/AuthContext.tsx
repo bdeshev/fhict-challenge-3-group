@@ -1,12 +1,14 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { authApi, getToken, setToken, clearToken, setUnauthorizedHandler } from '../api';
 import { User } from '../types';
+import { unregisterPush } from '../push';
 
 type Ctx = {
   user: User | null;
   loading: boolean;
   login: (identifier: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
+  updateUser: (updates: Partial<User>) => void;
   logout: () => Promise<void>;
 };
 
@@ -18,20 +20,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => { setUser(null); });
+    let active = true;
+    setUnauthorizedHandler(() => { if (active) setUser(null); });
+    const watchdog = setTimeout(() => { if (active) setLoading(false); }, 12000);
     (async () => {
       try {
         const t = await getToken();
         if (t) {
           const u = await authApi.me();
-          setUser(u.user);
+          if (active) setUser(u.user);
         }
       } catch {
-        await clearToken();
+        // Network failures keep the stored session; apiFetch clears it on a real 401.
       } finally {
-        setLoading(false);
+        clearTimeout(watchdog);
+        if (active) setLoading(false);
       }
     })();
+    return () => {
+      active = false;
+      clearTimeout(watchdog);
+    };
   }, []);
 
   const login = async (identifier: string, password: string) => {
@@ -45,10 +54,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await login(email, password);
   };
 
+  const updateUser = (updates: Partial<User>) => {
+    setUser((current) => current ? { ...current, ...updates } : current);
+  };
+
   const logout = async () => {
+    await unregisterPush();
     await clearToken();
     setUser(null);
   };
 
-  return <AuthContext.Provider value={{ user, loading, login, register, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, login, register, updateUser, logout }}>{children}</AuthContext.Provider>;
 }

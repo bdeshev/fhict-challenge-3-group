@@ -2,13 +2,16 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, TextInput, Platform } from 'react-native';
 import { useTheme } from '../theme';
 
+export * from './AmpFace';
+export * from './terminal';
+
 export function Button({ title, onPress, variant = 'primary', loading, disabled, style }: any) {
   const { colors, radius, spacing } = useTheme();
   const bg = variant === 'primary' ? colors.primary : variant === 'danger' ? colors.danger : colors.card;
   const fg = variant === 'secondary' ? colors.text : '#fff';
   return (
-    <TouchableOpacity onPress={onPress} disabled={disabled || loading} style={[{ backgroundColor: bg, padding: spacing.md, borderRadius: radius.md, alignItems: 'center', opacity: disabled ? 0.5 : 1 }, style]}>
-      {loading ? <ActivityIndicator color={fg} /> : <Text style={{ color: fg, fontWeight: '600', fontSize: 16 }}>{title}</Text>}
+    <TouchableOpacity onPress={onPress} disabled={disabled || loading} style={[{ backgroundColor: bg, padding: spacing.md, borderRadius: radius.md, alignItems: 'center', opacity: disabled || loading ? 0.5 : 1 }, style]}>
+      <Text style={{ color: fg, fontWeight: '600', fontSize: 16 }}>{title}</Text>
     </TouchableOpacity>
   );
 }

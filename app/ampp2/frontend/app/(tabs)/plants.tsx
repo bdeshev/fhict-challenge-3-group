@@ -32,6 +32,9 @@ export default function PlantsList() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md }}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={{ alignSelf: 'flex-start', marginBottom: spacing.md, padding: spacing.xs }}>
+        <Ionicons name="arrow-back" size={24} color={colors.text} />
+      </TouchableOpacity>
       <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: radius.md, paddingHorizontal: spacing.md, marginBottom: spacing.md, borderWidth: 1, borderColor: colors.border }}>
         <Ionicons name="search" size={18} color={colors.muted} />
         <TextInput value={query} onChangeText={(t) => { setQuery(t); if (t.length > 1) load(t); if (t === '') load(); }} placeholder="Search plants" placeholderTextColor={colors.muted} style={{ flex: 1, padding: spacing.md, color: colors.text }} />
@@ -54,7 +57,7 @@ export default function PlantsList() {
             </Card>
           </TouchableOpacity>
         )}
-        ListEmptyComponent={<EmptyState icon="🌱" message="No plants yet" action={<Button title="Add plant" onPress={() => router.push('/plants/new' as any)} />} />}
+        ListEmptyComponent={<EmptyState  message="No plants yet" action={<Button title="Add plant" onPress={() => router.push('/plants/new' as any)} />} />}
       />
       <TouchableOpacity onPress={() => router.push('/plants/new' as any)} style={{ position: 'absolute', right: spacing.lg, bottom: spacing.lg, backgroundColor: colors.primary, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', elevation: 4 }}>
         <Ionicons name="add" size={30} color="#fff" />

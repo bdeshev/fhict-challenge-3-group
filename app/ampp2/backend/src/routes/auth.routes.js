@@ -45,7 +45,11 @@ const router = express.Router();
  *                   type: boolean
  *                   example: true
  *                 data:
- *                   $ref: '#/components/schemas/User'
+ *                   type: object
+ *                   required: [user]
+ *                   properties:
+ *                     user:
+ *                       $ref: '#/components/schemas/User'
  *       400:
  *         description: Validation error (Username, email, and password are required / Username must be between 3 and 50 characters / A valid email address is required / Password must be at least 8 characters long)
  *         content:
@@ -157,7 +161,11 @@ router.post('/login', authController.login);
  *                   type: boolean
  *                   example: true
  *                 data:
- *                   $ref: '#/components/schemas/User'
+ *                   type: object
+ *                   required: [user]
+ *                   properties:
+ *                     user:
+ *                       $ref: '#/components/schemas/User'
  *       401:
  *         description: Bearer token is required, Invalid or expired token, or User no longer exists
  *         content:
@@ -172,5 +180,56 @@ router.post('/login', authController.login);
  *               $ref: '#/components/schemas/Error'
  */
 router.get('/me', authenticate, authController.currentUser);
+
+/**
+ * @openapi
+ * /auth/password:
+ *   put:
+ *     summary: Change the current user's password
+ *     description: Verifies currentPassword with bcrypt. Existing JWTs remain valid.
+ *     tags: [Auth]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [currentPassword, newPassword]
+ *             properties:
+ *               currentPassword: { type: string, format: password }
+ *               newPassword: { type: string, format: password, minLength: 8, description: 'At least 8 characters and different from currentPassword' }
+ *     responses:
+ *       200:
+ *         description: Password updated
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data]
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 data:
+ *                   type: object
+ *                   required: [user]
+ *                   properties:
+ *                     user: { $ref: '#/components/schemas/User' }
+ *       400:
+ *         description: Missing passwords, new password too short, or unchanged password
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+  *       401:
+  *         description: Invalid JWT or user no longer exists
+  *         content:
+  *           application/json:
+  *             schema: { $ref: '#/components/schemas/Error' }
+  *       403:
+  *         description: Current password is incorrect; the existing session remains valid
+  *         content:
+  *           application/json:
+  *             schema: { $ref: '#/components/schemas/Error' }
+  */
+router.put('/password', authenticate, authController.changePassword);
 
 module.exports = router;

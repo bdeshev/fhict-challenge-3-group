@@ -34,8 +34,8 @@ async function storeReading(input) {
   });
 
   const normalizedDeviceId = deviceId.trim();
-  const plant = await plantModel.findByDeviceId(normalizedDeviceId);
-  if (!plant) {
+  const plants = await plantModel.findAllByDeviceId(normalizedDeviceId);
+  if (plants.length === 0) {
     return {
       reading,
       plant: null,
@@ -44,9 +44,13 @@ async function storeReading(input) {
     };
   }
 
-  const wateringNeeded = plantService.isAutomaticWateringNeeded(plant, moisturePercent);
-  await plantModel.updateMoisture(plant.id, moisturePercent);
-  const updatedPlant = await plantModel.findById(plant.id);
+  const wateringNeeded = plants.some((plant) => (
+    plantService.isAutomaticWateringNeeded(plant, moisturePercent)
+  ));
+  for (const plant of plants) {
+    await plantModel.updateMoisture(plant.id, moisturePercent);
+  }
+  const updatedPlant = await plantModel.findById(plants[0].id);
 
   return {
     reading,

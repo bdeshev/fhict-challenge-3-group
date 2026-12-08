@@ -78,7 +78,11 @@ router.get('/', profileController.getProfile);
  *                 maxLength: 2048
  *                 nullable: true
  *                 example: null
- *             description: At least one of username, email, profilePicture is required
+ *               currentPassword:
+ *                 type: string
+ *                 format: password
+ *                 description: Required when username or email is included; used only for password verification
+ *             description: At least one of username, email, profilePicture is required. currentPassword is required with username or email and is never stored or returned.
  *     responses:
  *       200:
  *         description: Profile updated
@@ -94,13 +98,19 @@ router.get('/', profileController.getProfile);
  *                 data:
  *                   $ref: '#/components/schemas/Profile'
  *       400:
- *         description: A profile object is required / Only username, email, and profilePicture can be updated / At least one profile field is required / Username must be between 3 and 50 characters / A valid email address is required / profilePicture must be a string or null, up to 2048 characters
+ *         description: A profile object is required / Only username, email, and profilePicture can be updated / At least one profile field is required / Username must be between 3 and 50 characters / A valid email address is required / profilePicture must be a string or null, up to 2048 characters / currentPassword is required to update username or email
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/Error'
  *       401:
  *         description: Bearer token is required or Invalid or expired token
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *       403:
+ *         description: Current password is incorrect; the existing session remains valid
  *         content:
  *           application/json:
  *             schema:
