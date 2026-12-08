@@ -9,6 +9,53 @@ export const typography = {
   small: { fontSize: 13, fontWeight: '400' as const },
 };
 
+export const terminal = {
+  colors: {
+    blue: '#0000ff',
+    white: '#ffffff',
+    red: '#ff0000',
+  },
+  unselectedOpacity: 0.6,
+  disabledOpacity: 0.35,
+  padding: {
+    horizontal: 20,
+    vertical: 40,
+  },
+  fonts: {
+    shareTechMono: 'ShareTechMono',
+    minecraft: 'Minecraft',
+  },
+  fontSizes: {
+    small: 14,
+    body: 18,
+    large: 22,
+    title: 32,
+  },
+  typing: {
+    charMs: 25,
+    minCharMs: 20,
+    maxCharMs: 35,
+    cursorBlinkMs: 500,
+  },
+} as const;
+
+export type TerminalColorName = keyof typeof terminal.colors;
+
+export const bootTiming = {
+  jitterRatio: 0.2,
+  sections: {
+    header: { charMs: 20, lineMs: 25, pauseMs: 45 },
+    init: { charMs: 20, lineMs: 40, pauseMs: 70 },
+    calibration: { charMs: 25, lineMs: 60, pauseMs: 160 },
+    syncing: { charMs: 20, lineMs: 45, pauseMs: 90 },
+    final: { charMs: 20, lineMs: 25, pauseMs: 50 },
+  },
+  jitter(delayMs: number, random: () => number = Math.random): number {
+    const offset = (random() * 2 - 1) * bootTiming.jitterRatio;
+    return Math.max(0, Math.round(delayMs * (1 + offset)));
+  },
+} as const;
+
 const light = {
   primary: '#2E7D32',
   primaryLight: '#A5D6A7',

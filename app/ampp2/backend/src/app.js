@@ -8,8 +8,12 @@ const settingsRoutes = require('./routes/settings.routes');
 const plantRoutes = require('./routes/plant.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const pushRoutes = require('./routes/push.routes');
+const pairingRoutes = require('./routes/pairing.routes');
 const sensorRoutes = require('./routes/sensor.routes');
 const wateringStatusRoutes = require('./routes/watering-status.routes');
+const deviceRoutes = require('./routes/device.routes');
+const deviceController = require('./controllers/device.controller');
+const authenticateDevice = require('./middleware/device-auth.middleware');
 const errorHandler = require('./middleware/error-handler');
 const notFound = require('./middleware/not-found');
 const { sendSuccess } = require('./utils/api-response');
@@ -54,8 +58,12 @@ app.use('/settings', settingsRoutes);
 app.use('/plants', plantRoutes);
 app.use('/notifications', notificationRoutes);
 app.use('/push', pushRoutes);
+app.use('/pairing', pairingRoutes);
 app.use('/sensor', sensorRoutes);
 app.use('/watering', wateringStatusRoutes);
+app.use('/device', deviceRoutes);
+// Compatibility for the original gateway, which posts {c,v} without a deviceId.
+app.post('/api/report', authenticateDevice, deviceController.legacyReport);
 
 app.use(notFound);
 app.use(errorHandler);

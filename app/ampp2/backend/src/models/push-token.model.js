@@ -41,8 +41,21 @@ function removeForUser(userId, deviceToken) {
   );
 }
 
+function findAllByUserId(userId) {
+  return database.all(
+    'SELECT id, deviceToken, platform, createdAt FROM push_tokens WHERE userId = ? ORDER BY id',
+    [userId]
+  );
+}
+
+function removeById(id) {
+  return database.run('DELETE FROM push_tokens WHERE id = ?', [id]);
+}
+
 module.exports = {
   initialize,
   register,
-  removeForUser
+  removeForUser,
+  findAllByUserId,
+  removeById
 };

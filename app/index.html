@@ -46,6 +46,8 @@
   <div class="meta">Soil moisture</div>
   <div class="moisture"><span id="m">—</span>%</div>
   <div class="bar"><i id="mbar" style="width:0"></i></div>
+  <button id="check">Check moisture</button>
+  <div class="meta" id="checkinfo"></div>
 </div>
 
 <div class="card row">
@@ -78,6 +80,13 @@ $('save').onclick = () => {
   start();
 };
 
+function showMoisture(m) {
+  $('m').textContent = m.toFixed(1);
+  const bar = $('mbar');
+  bar.style.width = m + '%';
+  bar.style.background = m < 30 ? '#ff453a' : m < 60 ? '#ffd60a' : '#4cd964';
+}
+
 async function poll() {
   $('err').textContent = '';
   try {
@@ -89,12 +98,7 @@ async function poll() {
     const d = await r.json();
 
     const m = typeof d.moisture === 'number' ? d.moisture : null;
-    if (m !== null) {
-      $('m').textContent = m.toFixed(1);
-      const bar = $('mbar');
-      bar.style.width = m + '%';
-      bar.style.background = m < 30 ? '#ff453a' : m < 60 ? '#ffd60a' : '#4cd964';
-    }
+    if (m !== null) showMoisture(m);
 
     const on = !!d.pumpOn;
     $('pump').classList.toggle('on', on);
@@ -116,6 +120,29 @@ async function poll() {
     $('online').textContent = 'unknown';
   }
 }
+
+async function checkMoisture() {
+  $('checkinfo').textContent = 'checking…';
+  try {
+    const base = cfg.server || '';
+    const r = await fetch(`${base}/api/moisture`, {
+      headers: { Authorization: `Bearer ${cfg.token}` },
+    });
+    if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+    const d = await r.json();
+    if (typeof d.moisture === 'number') {
+      showMoisture(d.moisture);
+      $('checkinfo').textContent = d.stale
+        ? `Last reading is ${d.ageSeconds}s old — device may be offline`
+        : `Fresh reading, ${d.ageSeconds}s old`;
+    } else {
+      $('checkinfo').textContent = 'No reading yet — device has not reported';
+    }
+  } catch (e) {
+    $('checkinfo').textContent = 'Check failed: ' + e.message;
+  }
+}
+$('check').onclick = checkMoisture;
 
 function start() {
   if (!cfg.token) { $('settings').open = true; return; }

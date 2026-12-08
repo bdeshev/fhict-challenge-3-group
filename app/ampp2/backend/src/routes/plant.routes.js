@@ -3,10 +3,103 @@ const plantController = require('../controllers/plant.controller');
 const authenticate = require('../middleware/auth.middleware');
 const wateringController = require('../controllers/watering.controller');
 const wateringHistoryController = require('../controllers/watering-history.controller');
+const pairingController = require('../controllers/pairing.controller');
 
 const router = express.Router();
 
 router.use(authenticate);
+
+/**
+ * @openapi
+ * /plants/{id}/status:
+ *   get:
+ *     summary: Get live device, warnings, watering availability, and desired/applied configuration
+ *     tags: [Plants]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     responses:
+ *       200:
+ *         description: Live status built from persisted device reports; applied configuration is null until reported by the device
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data]
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 data: { $ref: '#/components/schemas/PlantStatus' }
+ *       400:
+ *         description: Invalid plant id
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ *       401:
+ *         description: Missing, invalid, or expired JWT
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ *       404:
+ *         description: Plant not found or not owned by the user
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ */
+router.get('/:id/status', plantController.getStatus);
+
+/**
+ * @openapi
+ * /plants/{id}/pair:
+ *   post:
+ *     summary: Start on-demand pairing and real boot diagnostics for the assigned device
+ *     description: Creates a new 90-second session. Connected requires every diagnostic OK, current moisture, WiFi, and the desired configuration revision reported as applied.
+ *     tags: [Pairing]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     responses:
+ *       201:
+ *         description: Pairing session created; retrying supersedes a previous waiting session
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data]
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 data:
+ *                   type: object
+ *                   required: [session]
+ *                   properties:
+ *                     session: { $ref: '#/components/schemas/PairingSession' }
+ *       400:
+ *         description: Invalid plant id or Host header
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ *       401:
+ *         description: Missing, invalid, or expired JWT
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ *       404:
+ *         description: Plant not found or not owned by the user
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ *       409:
+ *         description: No device is assigned to the plant
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ */
+router.post('/:id/pair', pairingController.create);
 
 /**
  * @openapi
@@ -23,7 +116,7 @@ router.use(authenticate);
  *         schema: { type: integer, example: 1 }
  *     responses:
  *       202:
- *         description: Simulated watering started
+ *         description: Watering command queued
  *         content:
  *           application/json:
  *             schema:
@@ -35,17 +128,17 @@ router.use(authenticate);
  *                   example: true
  *                 data:
  *                   type: object
- *                   required: [message, plant, historyId, simulatedDurationMs]
+ *                   required: [message, plant, commandId, durationMs]
  *                   properties:
  *                     message:
  *                       type: string
- *                       example: Simulated watering started
+ *                       example: Watering command queued
  *                     plant:
  *                       $ref: '#/components/schemas/Plant'
- *                     historyId:
+ *                     commandId:
  *                       type: integer
  *                       example: 1
- *                     simulatedDurationMs:
+ *                     durationMs:
  *                       type: integer
  *                       example: 3000
  *       400:
@@ -261,6 +354,50 @@ router.get('/search', plantController.search);
 
 /**
  * @openapi
+ * /plants/available-devices:
+ *   get:
+ *     summary: List known devices available to the current user
+ *     description: Inventory comes from authenticated device reports. Devices assigned to the current user are excluded; devices shared with other users remain available. A device is online when its last accepted report was within the last 30 seconds.
+ *     tags: [Plants]
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Devices from inventory not assigned to the current user
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data]
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 data:
+ *                   type: object
+ *                   required: [devices]
+ *                   properties:
+ *                     devices:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         required: [deviceId, lastSeenAt, online]
+ *                         properties:
+ *                           deviceId: { type: string, example: powerpins-02 }
+ *                           lastSeenAt: { type: string, format: date-time, nullable: true }
+ *                           online: { type: boolean, example: true }
+ *       401:
+ *         description: Bearer token is required or Invalid or expired token
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Error' }
+ */
+router.get('/available-devices', plantController.listAvailableDevices);
+
+/**
+ * @openapi
  * /plants:
  *   get:
  *     summary: List the current user's plants
@@ -328,7 +465,11 @@ router.get('/', plantController.list);
  *                   type: boolean
  *                   example: true
  *                 data:
- *                   $ref: '#/components/schemas/Plant'
+ *                   type: object
+ *                   required: [plant]
+ *                   properties:
+ *                     plant:
+ *                       $ref: '#/components/schemas/Plant'
  *       400:
  *         description: Plant id must be a positive integer
  *         content:
@@ -378,15 +519,30 @@ router.get('/:id', plantController.get);
  *               species:
  *                 type: string
  *                 example: Ocimum basilicum
+ *               deviceId:
+ *                 type: string
+ *                 example: powerpins-01
  *               threshold:
  *                 type: number
  *                 example: 30
- *               moisture:
- *                 type: number
- *                 example: 45
  *               autoMode:
  *                 type: boolean
  *                 example: false
+ *               burstMs:
+ *                 type: integer
+ *                 minimum: 500
+ *                 maximum: 10000
+ *                 default: 3000
+ *               soakMs:
+ *                 type: integer
+ *                 minimum: 0
+ *                 maximum: 600000
+ *                 default: 20000
+ *               maxBursts:
+ *                 type: integer
+ *                 minimum: 1
+ *                 maximum: 50
+ *                 default: 10
  *     responses:
  *       201:
  *         description: Plant created
@@ -400,7 +556,11 @@ router.get('/:id', plantController.get);
  *                   type: boolean
  *                   example: true
  *                 data:
- *                   $ref: '#/components/schemas/Plant'
+ *                   type: object
+ *                   required: [plant]
+ *                   properties:
+ *                     plant:
+ *                       $ref: '#/components/schemas/Plant'
  *       400:
  *         description: A plant object is required / One or more plant fields are not supported / At least one plant field is required / name must be a non-empty string / species must be a non-empty string / threshold must be a finite number / name and species are required
  *         content:
@@ -448,13 +608,31 @@ router.post('/', plantController.create);
  *               species:
  *                 type: string
  *                 example: Ocimum basilicum
+ *               deviceId:
+ *                 type: string
+ *                 example: powerpins-01
  *               threshold:
  *                 type: number
  *                 example: 30
  *               autoMode:
  *                 type: boolean
  *                 example: true
- *             description: At least one of name, species, threshold, autoMode is required
+ *               burstMs:
+ *                 type: integer
+ *                 minimum: 500
+ *                 maximum: 10000
+ *                 default: 3000
+ *               soakMs:
+ *                 type: integer
+ *                 minimum: 0
+ *                 maximum: 600000
+ *                 default: 20000
+ *               maxBursts:
+ *                 type: integer
+ *                 minimum: 1
+ *                 maximum: 50
+ *                 default: 10
+ *             description: At least one of name, species, deviceId, threshold, autoMode, burstMs (500-10000), soakMs (0-600000), maxBursts (1-50) is required. Changed configuration or device assignment increments desiredRevision.
  *     responses:
  *       200:
  *         description: Plant updated
@@ -468,7 +646,11 @@ router.post('/', plantController.create);
  *                   type: boolean
  *                   example: true
  *                 data:
- *                   $ref: '#/components/schemas/Plant'
+ *                   type: object
+ *                   required: [plant]
+ *                   properties:
+ *                     plant:
+ *                       $ref: '#/components/schemas/Plant'
  *       400:
  *         description: Plant id must be a positive integer / A plant object is required / One or more plant fields are not supported / At least one plant field is required / name must be a non-empty string / species must be a non-empty string / threshold must be a finite number / autoMode must be a boolean
  *         content:

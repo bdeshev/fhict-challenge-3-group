@@ -1,9 +1,9 @@
 const plantModel = require('../models/plant.model');
-const wateringHistoryModel = require('../models/watering-history.model');
 const plantInformationService = require('./plant-information.service');
+const deviceCommandModel = require('../models/device-command.model');
 const HttpError = require('../utils/http-error');
 
-const SIMULATED_DURATION_MS = 3000;
+const MANUAL_WATERING_DURATION_MS = 3000;
 
 async function startManualWatering(rawPlantId, userId) {
   const plantId = Number(rawPlantId);
@@ -15,33 +15,22 @@ async function startManualWatering(rawPlantId, userId) {
   if (!plant) {
     throw new HttpError(404, 'Plant not found');
   }
+  if (!plant.deviceId) {
+    throw new HttpError(409, 'Assign a device ID to this plant before watering it');
+  }
   if (plant.isWatering) {
     throw new HttpError(409, 'Plant is already being watered');
   }
 
-  const start = await wateringHistoryModel.startForPlant(plantId, Number(userId), {
-    automatic: false,
-    duration: Math.ceil(SIMULATED_DURATION_MS / 1000)
-  });
-  if (!start) {
-    const currentPlant = await plantModel.findByIdForUser(plantId, Number(userId));
-    if (!currentPlant) {
-      throw new HttpError(404, 'Plant not found');
-    }
-    throw new HttpError(409, 'Plant is already being watered');
+  const command = await deviceCommandModel.create(plant.deviceId, MANUAL_WATERING_DURATION_MS);
+  if (!command) {
+    throw new HttpError(409, 'A watering command is already waiting for this device');
   }
 
-  setTimeout(() => {
-    wateringHistoryModel.complete(start.historyId, plantId).catch((error) => {
-      console.error('Unable to complete simulated watering:', error);
-    });
-  }, SIMULATED_DURATION_MS);
-
-  const updatedPlant = await plantModel.findByIdForUser(plantId, Number(userId));
   return {
-    plant: await plantInformationService.enrichOne(updatedPlant),
-    historyId: start.historyId,
-    simulatedDurationMs: SIMULATED_DURATION_MS
+    plant: await plantInformationService.enrichOne(plant),
+    commandId: command.id,
+    durationMs: MANUAL_WATERING_DURATION_MS
   };
 }
 

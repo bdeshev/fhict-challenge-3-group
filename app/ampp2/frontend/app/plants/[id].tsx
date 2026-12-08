@@ -30,12 +30,19 @@ export default function PlantDetails() {
     finally { setLoading(false); }
   };
 
-  useEffect(() => { load(); }, [pid]);
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 5000);
+    return () => clearInterval(timer);
+  }, [pid]);
 
   const water = async () => {
     setWatering(true);
-    try { await plantsApi.water(pid); await load(); }
-    catch (e: any) { setError(e.message); }
+    try {
+      await plantsApi.water(pid);
+      await load();
+      Alert.alert('Watering queued', 'The pump will start shortly and stop automatically.');
+    } catch (e: any) { setError(e.message); }
     finally { setWatering(false); }
   };
 
@@ -58,7 +65,8 @@ export default function PlantDetails() {
       <ErrorBanner message={error} />
       <Card>
         <Text style={{ color: colors.text }}>Species: {plant.species}</Text>
-        <Text style={{ color: colors.text }}>Moisture: {plant.moisture ?? '-'}</Text>
+        <Text style={{ color: colors.text }}>Device ID: {plant.deviceId ?? 'not assigned'}</Text>
+        <Text style={{ color: colors.text }}>Moisture: {plant.moisture ?? '-'}%</Text>
         <Text style={{ color: colors.text }}>Threshold: {plant.threshold}</Text>
         <Text style={{ color: colors.text }}>Auto mode: {String(plant.autoMode)}</Text>
         <Text style={{ color: colors.text }}>Watering: {String(plant.isWatering)}</Text>
@@ -66,7 +74,7 @@ export default function PlantDetails() {
       </Card>
       <Card>
         <Text style={{ color: colors.text, fontWeight: '600' }}>Auto decision</Text>
-        <Text style={{ color: colors.muted }}>{decision ? 'Watering needed' : 'No watering needed'}</Text>
+        <Text style={{ color: colors.muted }}>{decision === null ? 'Waiting for a reading' : decision ? 'Watering needed' : 'No watering needed'}</Text>
       </Card>
       <View style={{ flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md }}>
         <Button title="Water now" onPress={water} loading={watering} />

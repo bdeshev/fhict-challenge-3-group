@@ -3,9 +3,6 @@ const plantModel = require('../models/plant.model');
 const plantService = require('./plant.service');
 const HttpError = require('../utils/http-error');
 
-// TODO: Replace this temporary plant ID with a deviceId-to-plant mapping.
-const TEMPORARY_SENSOR_PLANT_ID = 1;
-
 function normalizeTimestamp(timestamp) {
   if (typeof timestamp !== 'string' || Number.isNaN(Date.parse(timestamp))) {
     throw new HttpError(400, 'timestamp must be a valid date string');
@@ -36,8 +33,9 @@ async function storeReading(input) {
     timestamp: normalizeTimestamp(timestamp)
   });
 
-  const plant = await plantModel.findById(TEMPORARY_SENSOR_PLANT_ID);
-  if (!plant) {
+  const normalizedDeviceId = deviceId.trim();
+  const plants = await plantModel.findAllByDeviceId(normalizedDeviceId);
+  if (plants.length === 0) {
     return {
       reading,
       plant: null,
@@ -46,20 +44,19 @@ async function storeReading(input) {
     };
   }
 
-  const wateringNeeded = plantService.isAutomaticWateringNeeded(plant, moisturePercent);
-  await plantModel.updateSensorState(TEMPORARY_SENSOR_PLANT_ID, {
-    moisture: moisturePercent,
-    isWatering: wateringNeeded
-  });
-  const updatedPlant = await plantModel.findById(TEMPORARY_SENSOR_PLANT_ID);
-
-  // TODO: Send a watering command to the ESP32 when wateringNeeded is true after hardware integration.
+  const wateringNeeded = plants.some((plant) => (
+    plantService.isAutomaticWateringNeeded(plant, moisturePercent)
+  ));
+  for (const plant of plants) {
+    await plantModel.updateMoisture(plant.id, moisturePercent);
+  }
+  const updatedPlant = await plantModel.findById(plants[0].id);
 
   return {
     reading,
     plant: updatedPlant,
     wateringNeeded,
-    command: wateringNeeded ? 'ACTIVATE_PUMP' : 'NONE'
+    command: 'NONE'
   };
 }
 

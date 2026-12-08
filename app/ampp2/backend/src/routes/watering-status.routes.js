@@ -1,5 +1,6 @@
 const express = require('express');
 const wateringStatusController = require('../controllers/watering-status.controller');
+const authenticateDevice = require('../middleware/device-auth.middleware');
 
 const router = express.Router();
 
@@ -59,6 +60,6 @@ const router = express.Router();
  *             schema:
  *               $ref: '#/components/schemas/Error'
  */
-router.post('/status', wateringStatusController.createStatus);
+router.post('/status', authenticateDevice, wateringStatusController.createStatus);
 
 module.exports = router;

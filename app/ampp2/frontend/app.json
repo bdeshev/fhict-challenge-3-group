@@ -11,8 +11,7 @@
       "bundleIdentifier": "com.debis31313.plantapp"
     },
     "android": {
-      "package": "com.debis31313.plantapp",
-      "googleServicesFile": "./google-services.json"
+      "package": "com.debis31313.plantapp"
     },
     "plugins": [
       "expo-secure-store",

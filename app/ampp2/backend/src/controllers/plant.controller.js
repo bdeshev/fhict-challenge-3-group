@@ -1,4 +1,5 @@
 const plantService = require('../services/plant.service');
+const plantStatusService = require('../services/plant-status.service');
 const { sendSuccess } = require('../utils/api-response');
 
 async function list(req, res, next) {
@@ -23,6 +24,24 @@ async function get(req, res, next) {
   try {
     const plant = await plantService.getForUser(req.params.id, req.auth.userId);
     sendSuccess(res, { plant });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function getStatus(req, res, next) {
+  try {
+    const status = await plantStatusService.getForUser(req.params.id, req.auth.userId);
+    sendSuccess(res, status);
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function listAvailableDevices(req, res, next) {
+  try {
+    const devices = await plantStatusService.listAvailableDevices(req.auth.userId);
+    sendSuccess(res, { devices });
   } catch (error) {
     next(error);
   }
@@ -68,6 +87,8 @@ module.exports = {
   list,
   search,
   get,
+  getStatus,
+  listAvailableDevices,
   getAutomaticWateringDecision,
   create,
   update,

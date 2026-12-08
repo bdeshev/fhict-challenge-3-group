@@ -21,6 +21,15 @@ async function login(req, res, next) {
   }
 }
 
+async function changePassword(req, res, next) {
+  try {
+    const user = await authService.changePassword(req.auth.userId, req.body || {});
+    sendSuccess(res, { user });
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function currentUser(req, res, next) {
   try {
     const user = await userModel.findById(Number(req.auth.userId));
@@ -36,5 +45,6 @@ async function currentUser(req, res, next) {
 module.exports = {
   register,
   login,
-  currentUser
+  currentUser,
+  changePassword
 };
